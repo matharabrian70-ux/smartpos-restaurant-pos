@@ -50,3 +50,11 @@ The Windows application calculates totals, validates the sale and creates the re
 ## Isolated GitHub branch verification
 
 The isolated branch `coursework/smartpos-standalone-dec-2026` was cloned from GitHub to a clean directory on 2 December 2026. The committed `smartpos-project/SMARTPOS.sln` restored its NuGet packages and built successfully using .NET SDK 10.0.403. The build completed with 1 MSB3277 WindowsBase reference warning and 0 errors. The sibling `smartpos-standalone` content was copied into the expected build-output `ui` folder. The desktop executable was then started from the branch's Release build using `dotnet run --no-build`.
+
+## Dedicated-repository verification (2 December 2026)
+
+- GitHub Pages is configured in branch-based mode using source `main /docs`; the Pages API reports status `built`.
+- The public site root, menu, basket, checkout, JavaScript, CSS and product image requests returned HTTP 200.
+- The editable DOCX and PDF report download endpoints returned HTTP 200, with file sizes matching the transferred files.
+- The dedicated repository was cloned into a clean directory on the ThinkPad. The VB.NET solution restored packages and built in Release with 0 errors and 1 MSB3277 WindowsBase reference warning.
+- The build copied the website into the expected output `ui/` folder. The app was launched from the clean clone and displayed the `SMARTPOS | Savanna Bites` window successfully.
