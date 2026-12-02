@@ -1,28 +1,29 @@
-# SMARTPOS — Savanna Bites Restaurant POS
+# SMARTPOS — Savanna Bites Point-of-Sale System
 
-A responsive restaurant POS website and VB.NET Windows Forms coursework application for Kenyatta University SCO 202, Project 20.
+A responsive restaurant point-of-sale register and VB.NET Windows Forms coursework application for Kenyatta University SCO 202, Project 20.
 
-## Open the website
+## Open the POS register
 
 **[Launch SMARTPOS](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/)**
 
-Direct pages: [Menu](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/menu.html) · [Basket](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/cart.html) · [Checkout](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/checkout.html)
+Direct screens: [Sales terminal](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/menu.html) · [Current sale](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/cart.html) · [Payment and receipt](https://matharabrian70-ux.github.io/smartpos-restaurant-pos/checkout.html)
 
-The website's source and all required static assets live in `docs/`. GitHub Pages publishes that directory directly from the `main` branch. No rawcdn.githack or other third-party static host is used.
+The website source and required static assets live in `docs/`. GitHub Pages publishes that directory from the `main` branch. No rawcdn.githack or other third-party static host is used.
 
-## Features
-- Menu search, categories, favourites, product selection and quantity controls.
-- Six-slide featured menu carousel with arrows, dots, timed rotation and touch swipe.
-- Editable basket with item removal, quantity changes and promotion codes.
+## POS features
+- Cashier-facing product catalogue with product search and category filters.
+- Quick quantity controls and add-to-sale actions.
+- Live current-sale panel with item removal and automatically calculated totals.
+- Editable sale review with quantity changes and promotion codes.
 - `STUDENT5` (5%) and `SAVANNA10` (10%) promotions.
-- Checkout, receipt generation and printing.
-- Sample VAT at 16%, total and cash-change calculations.
+- Cash payment validation, change calculation and generated itemised receipt.
+- Receipt display, print / save as PDF, and receipt-file download.
 - Responsive layouts for phones, tablets and desktops.
 
 ## Desktop VB.NET project
 The `desktop-app/` folder contains the Windows Forms project. Open `desktop-app/SMARTPOS.sln` in Visual Studio 2022 with the .NET 10 SDK and Windows Desktop tools. Install Microsoft Edge WebView2 Runtime before running it.
 
-The desktop project reads the same pages from `docs/` and copies them into its output as `ui/`. The VB.NET host receives WebView2 messages, validates product IDs, trusted prices, quantities, customer details and cash tender, calculates the sale and creates the receipt.
+The desktop project reads the same register screens from `docs/` and copies them into its output as `ui/`. The VB.NET host receives WebView2 messages, validates product IDs, trusted prices, quantities, customer details and cash tender, calculates the sale and returns the receipt to the register interface.
 
 ## Example transaction
 Two Smoky Savanna Burgers at KSh 850 each and one Fresh Passion Juice at KSh 280:
@@ -34,7 +35,7 @@ Two Smoky Savanna Burgers at KSh 850 each and one Fresh Passion Juice at KSh 280
 - Change: KSh 318.04
 
 ## Repository structure
-- `docs/` — static website source published by GitHub Pages.
+- `docs/` — static POS register UI published by GitHub Pages.
 - `desktop-app/` — VB.NET Windows Forms source and user guides.
 - `project-reports/` — editable Word report and PDF copy.
 
