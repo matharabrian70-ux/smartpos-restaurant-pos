@@ -147,8 +147,7 @@
     grid.innerHTML=cats.map(cat=>{
       const items=PRODUCTS.filter(p=>p.category===cat);
       return '<section class="menu-category-section" data-menu-category-section="'+esc(cat)+'">'+
-        '<div class="menu-category-heading"><span class="eyebrow">PRODUCT GROUP</span><h2>'+esc(cat)+'</h2>'+
-        '<button type="button" class="menu-view-all" data-view-category="'+esc(cat)+'">View products <span>&rarr;</span></button></div>'+
+        '<div class="menu-category-heading"><h2>'+esc(cat)+'</h2></div>'+
         '<div class="menu-category-products">'+items.map(p=>
           '<article class="signature-menu-card pos-product-card" data-menu-product-card data-product-name="'+esc(p.name+" "+p.desc)+'">'+
             '<div class="signature-menu-photo"><img src="'+esc(p.image)+'" alt="'+esc(p.name)+'" loading="lazy"></div>'+
@@ -162,10 +161,6 @@
         ).join("")+'</div></section>';
     }).join("");
     bindMenuCategoryNavigation();
-    document.querySelectorAll("[data-view-category]").forEach(b=>b.addEventListener("click",()=>{
-      const section=document.querySelector('[data-menu-category-section="'+CSS.escape(b.dataset.viewCategory)+'"]');
-      if(section){setActiveMenuCategory(b.dataset.viewCategory,true);section.scrollIntoView({behavior:"smooth",block:"start"});}
-    }));
     document.querySelectorAll("[data-minus]").forEach(b=>b.addEventListener("click",()=>changeMenuQty(b.dataset.minus,-1)));
     document.querySelectorAll("[data-plus]").forEach(b=>b.addEventListener("click",()=>changeMenuQty(b.dataset.plus,1)));
     document.querySelectorAll("[data-add]").forEach(b=>b.addEventListener("click",()=>addMenuItem(b.dataset.add)));
@@ -182,9 +177,6 @@
     const el=document.getElementById("pos-cart-preview"); if(!el) return;
     const cart=ensureCartShape();
     const totals=getFallbackTotals(cart,readPromo());
-    const count=cart.reduce((sum,item)=>sum+item.qty,0);
-    const countEl=document.querySelector(".pos-sale-panel-head .pos-eyebrow");
-    if(countEl) countEl.textContent="REGISTER 01 · "+count+" ITEM"+(count===1?"":"S");
     if(!cart.length){
       el.innerHTML='<div class="pos-empty-sale"><span>＋</span><strong>No items added</strong><small>Select a product to begin a sale.</small></div>';
     }else{
@@ -365,13 +357,13 @@
     const el=document.getElementById("cart-view"); if(!el) return;
     const cart=ensureCartShape(); saveCart(cart);
     if(!cart.length){
-      el.innerHTML='<div class="cart-empty-premium"><div class="cart-empty-icon">+</div><p class="eyebrow">CURRENT SALE</p><h1>No items in this sale.</h1><p>Select products from the sales terminal to begin. Added items will appear here.</p><a class="cart-premium-btn" href="menu.html">Open sales terminal <span>&rarr;</span></a></div>';
+      el.innerHTML='<div class="cart-empty-premium"><div class="cart-empty-icon">+</div><h1>No items in this sale.</h1><p>Select products from the sales terminal to begin. Added items will appear here.</p><a class="cart-premium-btn" href="menu.html">Open sales terminal <span>&rarr;</span></a></div>';
       return;
     }
     const subtotal=cart.reduce((s,x)=>s+x.price*x.qty,0);
     const promo=readPromo();
     const t=getFallbackTotals(cart.map(x=>({id:x.id,name:x.name,price:x.price,qty:x.qty})),promo);
-    el.innerHTML='<div class="cart-layout-premium"><section class="cart-items-panel"><div class="cart-section-head"><div><p class="eyebrow">SALE ITEMS</p><h1>Current sale.</h1><p class="cart-subtitle">Review the items before taking payment.</p></div><button class="clear-cart-btn" type="button" data-clear>× Clear sale</button></div><div class="cart-items-list">'+cart.map((x,i)=>'<article class="cart-item-premium"><img src="'+esc(x.image)+'" alt="'+esc(x.name)+'"><div class="cart-item-premium-main"><div><h3>'+esc(x.name)+'</h3><p>'+esc(x.desc)+'</p><strong>'+money(x.price)+' each</strong></div><div class="cart-item-premium-actions"><div class="quantity-control"><button type="button" data-cart-minus="'+i+'" aria-label="Decrease quantity">-</button><input type="number" min="1" max="50" step="1" value="'+x.qty+'" data-cart-qty="'+i+'" aria-label="Quantity"><button type="button" data-cart-plus="'+i+'" aria-label="Increase quantity">+</button></div><button class="remove-premium" type="button" data-remove="'+i+'">Remove</button></div></div></article>').join("")+'</div><a class="back-menu-link" href="menu.html">&larr; Return to sales terminal</a></section><aside class="cart-summary-premium"><div class="summary-top"><p class="eyebrow">SALE TOTALS</p><h2>Ready for payment.</h2></div><div class="summary-row-premium"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="summary-row-premium"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="summary-row-premium"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="summary-total-premium"><span>Sale total</span><strong data-total="total">'+money(t.total)+'</strong></div><div class="promo-field"><span>*</span><input id="cart-promo" placeholder="Promo code" value="'+esc(promo)+'" maxlength="20"><button type="button" data-apply-cart-promo>Apply</button></div><a class="cart-checkout-btn" href="checkout.html">Proceed to payment <span>&rarr;</span></a><div class="cart-assurances"><div><span>OK</span><strong>Counter sale</strong></div><div><span>&#9825;</span><strong>Quantity checked</strong></div><div><span>&bull;</span><strong>Price calculated</strong></div></div></aside></div>';
+    el.innerHTML='<div class="cart-layout-premium"><section class="cart-items-panel"><div class="cart-section-head"><div><h1>Current sale.</h1><p class="cart-subtitle">Review the items before taking payment.</p></div><button class="clear-cart-btn" type="button" data-clear>× Clear sale</button></div><div class="cart-items-list">'+cart.map((x,i)=>'<article class="cart-item-premium"><img src="'+esc(x.image)+'" alt="'+esc(x.name)+'"><div class="cart-item-premium-main"><div><h3>'+esc(x.name)+'</h3><p>'+esc(x.desc)+'</p><strong>'+money(x.price)+' each</strong></div><div class="cart-item-premium-actions"><div class="quantity-control"><button type="button" data-cart-minus="'+i+'" aria-label="Decrease quantity">-</button><input type="number" min="1" max="50" step="1" value="'+x.qty+'" data-cart-qty="'+i+'" aria-label="Quantity"><button type="button" data-cart-plus="'+i+'" aria-label="Increase quantity">+</button></div><button class="remove-premium" type="button" data-remove="'+i+'">Remove</button></div></div></article>').join("")+'</div><a class="back-menu-link" href="menu.html">&larr; Return to sales terminal</a></section><aside class="cart-summary-premium"><div class="summary-top"><h2>Summary</h2></div><div class="summary-row-premium"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="summary-row-premium"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="summary-row-premium"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="summary-total-premium"><span>Sale total</span><strong data-total="total">'+money(t.total)+'</strong></div><div class="promo-field"><span>*</span><input id="cart-promo" placeholder="Promo code" value="'+esc(promo)+'" maxlength="20"><button type="button" data-apply-cart-promo>Apply</button></div><a class="cart-checkout-btn" href="checkout.html">Proceed to payment <span>&rarr;</span></a></aside></div>';
     document.querySelectorAll("[data-cart-minus]").forEach(b=>b.addEventListener("click",()=>changeCartQty(Number(b.dataset.cartMinus),-1)));
     document.querySelectorAll("[data-cart-plus]").forEach(b=>b.addEventListener("click",()=>changeCartQty(Number(b.dataset.cartPlus),1)));
     document.querySelectorAll("[data-cart-qty]").forEach(i=>i.addEventListener("change",()=>setCartQty(Number(i.dataset.cartQty),i.value)));
@@ -407,20 +399,20 @@
     const t=getFallbackTotals(cart,promo);
     el.innerHTML=
       '<div class="checkout-shell">'+
-        '<section class="checkout-hero"><div><p class="checkout-kicker">REGISTER 01 · PAYMENT</p><h1>Complete sale.</h1><p>Confirm the customer details, record the cash received and issue the sales receipt.</p></div><div class="checkout-trust-chip"><b>✓</b> Register ready</div></section>'+
+        '<section class="checkout-hero"><div><h1>Complete sale.</h1><p>Confirm the customer details, record the cash received and issue the sales receipt.</p></div></section>'+
         '<div class="checkout-columns">'+
           '<div class="checkout-main">'+
             '<form id="checkout-form" novalidate>'+
               '<section class="checkout-card">'+
-                '<div class="checkout-card-head"><div><p class="checkout-kicker">CUSTOMER DETAILS</p><h2>Customer information</h2><p>These details will be included on the sales receipt.</p></div></div>'+
+                '<div class="checkout-card-head"><div><h2>Customer information</h2><p>These details will be included on the sales receipt.</p></div></div>'+
                 '<div class="checkout-fields">'+
                   '<div class="checkout-field"><label for="customer-name">Customer name</label><input id="customer-name" required maxlength="60" autocomplete="name" placeholder="Enter customer name"></div>'+
                   '<div class="checkout-field"><label for="customer-phone">Phone number</label><input id="customer-phone" required maxlength="15" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx"></div>'+
                 '</div>'+
               '</section>'+
               '<section class="checkout-card">'+
-                '<div class="checkout-card-head"><div><p class="checkout-kicker">PAYMENT</p><h2>Cash received</h2><p>Enter the amount handed to the cashier. Change is calculated automatically.</p></div></div>'+
-                '<div class="checkout-payment-grid"><label class="checkout-payment"><input type="radio" name="payment" value="Cash" checked><span class="checkout-payment-card"><span class="checkout-payment-icon">KSh</span><span class="checkout-payment-copy"><strong>Cash payment</strong><small>In-store counter transaction</small></span><span class="checkout-payment-check">✓</span></span></label></div>'+
+                '<div class="checkout-card-head"><div><h2>Cash received</h2><p>Enter the amount handed to the cashier. Change is calculated automatically.</p></div></div>'+
+                
                 '<div class="checkout-fields smartpos-cash-fields">'+
                   '<div class="checkout-field"><label for="cash-received">Cash received (KSh)</label><input id="cash-received" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="Enter cash amount"></div>'+
                   '<div class="checkout-field"><label>Sale total</label><div class="smartpos-amount-due" id="cash-due">'+money(t.total)+'</div></div>'+
@@ -433,10 +425,10 @@
             '</form>'+
           '</div>'+
           '<aside class="checkout-summary"><section class="checkout-card checkout-summary-card">'+
-            '<div class="checkout-summary-top"><p class="checkout-summary-label">CURRENT SALE</p><div class="checkout-summary-title"><h2>Sale summary</h2><a href="cart.html">Edit</a></div></div>'+
+            '<div class="checkout-summary-top"><div class="checkout-summary-title"><h2>Sale summary</h2><a href="cart.html">Edit</a></div></div>'+
             '<div class="checkout-items">'+cart.map(x=>'<article class="checkout-item"><div class="checkout-item-thumb"><img src="'+esc(x.image)+'" alt=""></div><div class="checkout-item-copy"><strong>'+esc(x.name)+'</strong><small>'+x.qty+' × '+money(x.price)+'</small></div><span class="checkout-item-price">'+money(x.price*x.qty)+'</span></article>').join("")+'</div>'+
             '<div class="checkout-totals"><div class="checkout-total-row"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="checkout-total-row"><span>Discount</span><strong data-total="discount">− '+money(t.discount)+'</strong></div><div class="checkout-total-row"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="checkout-total-row final"><span>Total due</span><strong data-total="total">'+money(t.total)+'</strong></div></div>'+
-            '<div class="checkout-route">Counter sale · Cash payment · Receipt issued after successful validation.</div>'+
+            
           '</section></aside>'+
         '</div>'+
         '<section id="receipt-panel" class="smartpos-receipt-panel" hidden></section>'+
@@ -556,7 +548,7 @@
     panel.hidden=false;
     const shell=panel.closest(".checkout-shell");
     shell?.classList.add("receipt-issued");
-    panel.innerHTML='<div class="smartpos-receipt"><div class="smartpos-receipt-head"><span class="smartpos-receipt-mark">S</span><p class="eyebrow">SAVANNA BITES · SMARTPOS</p><h2>Sale completed.</h2><p>Sales receipt · Cash payment</p></div>'+
+    panel.innerHTML='<div class="smartpos-receipt"><div class="smartpos-receipt-head"><span class="smartpos-receipt-mark">S</span><p class="eyebrow">SAVANNA BITES</p><h2>Sale completed</h2><p>Sales receipt · Cash payment</p></div>'+
       '<div class="smartpos-receipt-meta"><div><span>Receipt number</span><strong>'+esc(r.orderId)+'</strong></div><div><span>Date and time</span><strong>'+esc(r.createdAt)+'</strong></div><div><span>Customer</span><strong>'+esc(r.customerName)+'</strong></div><div><span>Phone</span><strong>'+esc(r.phone)+'</strong></div></div>'+
       '<div class="smartpos-receipt-items">'+rows+'</div><div class="smartpos-receipt-totals"><div><span>Subtotal</span><strong>'+money(r.subtotal)+'</strong></div><div><span>Discount</span><strong>− '+money(r.discount)+'</strong></div><div><span>VAT (16%)</span><strong>'+money(r.vat)+'</strong></div><div class="grand"><span>Total</span><strong>'+money(r.total)+'</strong></div><div><span>Cash received</span><strong>'+money(r.cashReceived)+'</strong></div><div class="grand"><span>Change</span><strong>'+money(r.change)+'</strong></div></div>'+
       '<p class="smartpos-receipt-thanks">Thank you. Please retain this receipt for your records.</p><div class="smartpos-receipt-actions"><button type="button" class="checkout-primary" data-print>PRINT / SAVE AS PDF</button><button type="button" class="smartpos-download-btn" data-download>DOWNLOAD RECEIPT</button><button type="button" class="smartpos-reset-btn" data-new-sale>START A NEW SALE</button></div></div>';
