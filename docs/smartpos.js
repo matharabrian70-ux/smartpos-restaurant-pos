@@ -462,7 +462,7 @@
       const phone=document.getElementById("customer-phone").value.trim();
       const tender=Number(cash?.value);
       if(name.length<2){showCheckoutError("Enter the customer’s name (at least 2 characters).");document.getElementById("customer-name").focus();return;}
-      if(!/^[0-9+()\\s-]{9,15}$/.test(phone)){showCheckoutError("Enter a valid phone number (9 to 15 characters).");document.getElementById("customer-phone").focus();return;}
+      if(!/^[0-9+()\s-]{9,15}$/.test(phone)){showCheckoutError("Enter a valid phone number (9 to 15 characters).");document.getElementById("customer-phone").focus();return;}
       if(!cash||cash.value.trim()===""||!Number.isFinite(tender)||tender<=0){showCheckoutError("Enter a valid cash amount greater than zero.");cash?.focus();return;}
       if(!document.getElementById("confirm-order").checked){showCheckoutError("Confirm that you have checked the sale before completing it.");return;}
       if(tender<t.total){showCheckoutError("The cash received is not enough. The customer is short by "+money(t.total-tender)+".");cash.focus();return;}
