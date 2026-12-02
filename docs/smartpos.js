@@ -1,6 +1,6 @@
-/* SMARTPOS - standalone Savanna Bites customer POS.
-   The menu and checkout visuals are adapted from the restaurant ordering platform.
-   No API, database, delivery, manager or rider service is called from this file. */
+/* SMARTPOS — local cashier-facing point-of-sale register.
+   Product selection, cash sale validation and receipt rendering run locally.
+   No production API, database, delivery or rider service is called from this file. */
 (() => {
   "use strict";
 
@@ -17,13 +17,18 @@
   const CART_KEY = "smartpos_cart";
   let currentTotals = null;
   let sessionSales = [];
+  let saleResponseTimer = null;
   const isDesktopHost = !!(window.chrome && window.chrome.webview);
 
   const money = n => "KSh " + Number(n || 0).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2});
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const readCart = () => { try { const v=JSON.parse(sessionStorage.getItem(CART_KEY)||"[]"); return Array.isArray(v)?v:[]; } catch { return []; } };
   const saveCart = c => { sessionStorage.setItem(CART_KEY,JSON.stringify(c)); updateCount(); };
-  const updateCount = () => { const q=readCart().reduce((s,x)=>s+Number(x.qty||0),0); document.querySelectorAll("#cart-count,#cart-count-mobile").forEach(el=>el.textContent=String(q)); };
+  const updateCount = () => {
+    const q=readCart().reduce((s,x)=>s+Number(x.qty||0),0);
+    document.querySelectorAll("#cart-count,#cart-count-mobile").forEach(el=>el.textContent=String(q));
+    if(document.getElementById("pos-cart-preview")) renderPosSummary();
+  };
   const productById = id => PRODUCTS.find(p=>p.id===id);
   const getFallbackTotals = (items, code) => {
     const subtotal=items.reduce((s,x)=>s+Number(x.price)*Number(x.qty),0);
@@ -46,11 +51,13 @@
       currentTotals=message.totals||null;
       updateTotalsOnPage(currentTotals);
     } else if(message.type==="validationError"){
+      if(saleResponseTimer){clearTimeout(saleResponseTimer);saleResponseTimer=null;}
       const submitButton=document.getElementById("complete-sale-button");
       if(submitButton){submitButton.disabled=false;submitButton.textContent="COMPLETE SALE & GENERATE RECEIPT";}
       showCheckoutError(message.message||"Please check the details and try again.");
       document.getElementById("checkout-error")?.scrollIntoView({behavior:"smooth",block:"center"});
     } else if(message.type==="saleCompleted"){
+      if(saleResponseTimer){clearTimeout(saleResponseTimer);saleResponseTimer=null;}
       showReceipt(message.receipt);
     } else if(message.type==="clock"){
       document.querySelectorAll("[data-smartpos-clock]").forEach(x=>x.textContent=message.value);
@@ -135,35 +142,67 @@
     const grid=document.getElementById("menu-grid"); if(!grid) return;
     const nav=document.getElementById("menu-category-nav");
     const cats=[...new Set(PRODUCTS.map(p=>p.category))];
-    if(nav) nav.innerHTML='<button type="button" class="menu-category-pill active" data-menu-category-nav="all">All</button>'+cats.map(c=>'<button type="button" class="menu-category-pill" data-menu-category-nav="'+esc(c)+'">'+esc(c)+'</button>').join("")+'<button type="button" class="menu-category-pill" data-menu-category-nav="today-special">Today&#39;s Special</button>';
+    if(nav) nav.innerHTML='<button type="button" class="menu-category-pill active" data-menu-category-nav="all">All products</button>'+
+      cats.map(c=>'<button type="button" class="menu-category-pill" data-menu-category-nav="'+esc(c)+'">'+esc(c)+'</button>').join("");
     grid.innerHTML=cats.map(cat=>{
       const items=PRODUCTS.filter(p=>p.category===cat);
-      return '<section class="menu-category-section" data-menu-category-section="'+esc(cat)+'"><div class="menu-category-heading"><span class="eyebrow">MENU CATEGORY</span><h2>'+esc(cat)+'</h2><button type="button" class="menu-view-all" data-view-category="'+esc(cat)+'">View all <span>&rarr;</span></button></div><div class="menu-category-products">'+items.map(p=>'<article class="signature-menu-card" data-menu-product-card data-product-name="'+esc(p.name+" "+p.desc)+'"><div class="signature-menu-photo"><img src="'+esc(p.image)+'" alt="'+esc(p.name)+'" loading="lazy"><div class="signature-menu-image-top">'+(p.id==="chicken" ? '<span class="smartpos-fresh-badge">FRESH TODAY</span>' : '')+'<button type="button" class="signature-favorite" data-fav="'+p.id+'" aria-label="Save '+esc(p.name)+'">&#9825;</button></div></div><div class="signature-menu-body"><div class="signature-menu-copy"><h3>'+esc(p.name)+'</h3><p class="signature-description">'+esc(p.desc)+'</p><div class="signature-meta"><strong class="signature-price">'+money(p.price)+'</strong></div></div><div class="signature-menu-actions"><label class="smartpos-select"><input type="checkbox" data-select="'+p.id+'"><span>Select</span></label><div class="smartpos-qty"><button type="button" class="quantity-mini" data-minus="'+p.id+'" aria-label="Reduce quantity">-</button><input class="quantity-mini-value" type="number" min="1" max="50" step="1" value="1" data-qty="'+p.id+'" aria-label="Quantity for '+esc(p.name)+'"><button type="button" class="quantity-mini" data-plus="'+p.id+'" aria-label="Increase quantity">+</button></div><button type="button" class="signature-add-btn" data-add="'+p.id+'"><span class="signature-add-icon">+</span><span>Add to Order</span></button></div></div></article>').join("")+'</div></section>';
+      return '<section class="menu-category-section" data-menu-category-section="'+esc(cat)+'">'+
+        '<div class="menu-category-heading"><span class="eyebrow">PRODUCT GROUP</span><h2>'+esc(cat)+'</h2>'+
+        '<button type="button" class="menu-view-all" data-view-category="'+esc(cat)+'">View products <span>&rarr;</span></button></div>'+
+        '<div class="menu-category-products">'+items.map(p=>
+          '<article class="signature-menu-card pos-product-card" data-menu-product-card data-product-name="'+esc(p.name+" "+p.desc)+'">'+
+            '<div class="signature-menu-photo"><img src="'+esc(p.image)+'" alt="'+esc(p.name)+'" loading="lazy"></div>'+
+            '<div class="signature-menu-body"><div class="signature-menu-copy"><h3>'+esc(p.name)+'</h3>'+
+            '<p class="signature-description">'+esc(p.desc)+'</p><div class="signature-meta"><strong class="signature-price">'+money(p.price)+'</strong></div></div>'+
+            '<div class="signature-menu-actions"><div class="smartpos-qty">'+
+            '<button type="button" class="quantity-mini" data-minus="'+p.id+'" aria-label="Reduce quantity">−</button>'+
+            '<input class="quantity-mini-value" type="number" min="1" max="50" step="1" value="1" data-qty="'+p.id+'" aria-label="Quantity for '+esc(p.name)+'">'+
+            '<button type="button" class="quantity-mini" data-plus="'+p.id+'" aria-label="Increase quantity">+</button></div>'+
+            '<button type="button" class="signature-add-btn pos-add-btn" data-add="'+p.id+'"><span class="signature-add-icon">+</span><span>Add to sale</span></button></div></div></article>'
+        ).join("")+'</div></section>';
     }).join("");
-    const hero=document.getElementById("menu-special-hero");
-    if(hero){
-      const img=hero.querySelector(".menu-special-bg");
-      const title=hero.querySelector("[data-hero-title]");
-      const desc=hero.querySelector("[data-hero-desc]");
-      if(img) img.src=PRODUCTS[1].image;
-      if(title) title.innerHTML='Juicy <em>Peri-Peri Chicken</em>';
-      if(desc) desc.textContent="Flame-grilled, full of flavour and made fresh to order.";
-      const order=hero.querySelector("[data-hero-order]");
-      if(order) order.addEventListener("click",()=>{const check=document.querySelector('[data-select="chicken"]');if(check)check.checked=true;document.querySelector('[data-add="chicken"]')?.click();});
-    }
     bindMenuCategoryNavigation();
     document.querySelectorAll("[data-view-category]").forEach(b=>b.addEventListener("click",()=>{
       const section=document.querySelector('[data-menu-category-section="'+CSS.escape(b.dataset.viewCategory)+'"]');
       if(section){setActiveMenuCategory(b.dataset.viewCategory,true);section.scrollIntoView({behavior:"smooth",block:"start"});}
     }));
-    document.querySelectorAll("[data-fav]").forEach(b=>b.addEventListener("click",()=>{b.classList.toggle("active");b.textContent=b.classList.contains("active")?String.fromCharCode(9829):String.fromCharCode(9825);}));
     document.querySelectorAll("[data-minus]").forEach(b=>b.addEventListener("click",()=>changeMenuQty(b.dataset.minus,-1)));
     document.querySelectorAll("[data-plus]").forEach(b=>b.addEventListener("click",()=>changeMenuQty(b.dataset.plus,1)));
     document.querySelectorAll("[data-add]").forEach(b=>b.addEventListener("click",()=>addMenuItem(b.dataset.add)));
     const search=document.getElementById("menu-search-input");
-    if(search) search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();document.querySelectorAll("[data-menu-product-card]").forEach(c=>c.style.display=!q||c.dataset.productName.toLowerCase().includes(q)?"":"none");});
+    if(search) search.addEventListener("input",()=>{
+      const q=search.value.trim().toLowerCase();
+      document.querySelectorAll("[data-menu-product-card]").forEach(c=>c.style.display=!q||c.dataset.productName.toLowerCase().includes(q)?"":"none");
+    });
+    document.querySelector("[data-pos-clear]")?.addEventListener("click",clearOrder);
     updateCount();
   }
+
+  function renderPosSummary(){
+    const el=document.getElementById("pos-cart-preview"); if(!el) return;
+    const cart=ensureCartShape();
+    const totals=getFallbackTotals(cart,readPromo());
+    const count=cart.reduce((sum,item)=>sum+item.qty,0);
+    const countEl=document.querySelector(".pos-sale-panel-head .pos-eyebrow");
+    if(countEl) countEl.textContent="REGISTER 01 · "+count+" ITEM"+(count===1?"":"S");
+    if(!cart.length){
+      el.innerHTML='<div class="pos-empty-sale"><span>＋</span><strong>No items added</strong><small>Select a product to begin a sale.</small></div>';
+    }else{
+      el.innerHTML=cart.map((item,index)=>
+        '<div class="pos-mini-line"><div class="pos-mini-line-copy"><strong>'+esc(item.name)+'</strong>'+
+        '<small>'+item.qty+' × '+money(item.price)+'</small></div><div class="pos-mini-line-side"><strong>'+money(item.price*item.qty)+'</strong>'+
+        '<button class="pos-mini-remove" type="button" data-pos-remove="'+index+'">Remove</button></div></div>'
+      ).join("");
+      el.querySelectorAll("[data-pos-remove]").forEach(button=>button.addEventListener("click",()=>{
+        const next=ensureCartShape(); next.splice(Number(button.dataset.posRemove),1); saveCart(next);
+      }));
+    }
+    const set=(selector,value)=>{const target=document.querySelector(selector);if(target)target.textContent=money(value);};
+    set("[data-pos-subtotal]",totals.subtotal);
+    set("[data-pos-vat]",totals.vat);
+    set("[data-pos-total]",totals.total);
+  }
+
   function changeMenuQty(id,delta){
     const input=document.querySelector('[data-qty="'+CSS.escape(id)+'"]'); if(!input) return;
     const n=Math.max(1,Math.min(50,(parseInt(input.value,10)||1)+delta)); input.value=String(n);
@@ -307,12 +346,10 @@
 
   function addMenuItem(id){
     const p=productById(id); if(!p) return;
-    const check=document.querySelector('[data-select="'+CSS.escape(id)+'"]');
     const qtyInput=document.querySelector('[data-qty="'+CSS.escape(id)+'"]');
-    if(check && !check.checked){showToast("Select the item checkbox before adding it to your order.");check.focus();return;}
     const enteredQty=Number(qtyInput?.value);
     if(!Number.isInteger(enteredQty)||enteredQty<1||enteredQty>50){
-      showToast("Please enter a whole-number quantity from 1 to 50.");
+      showToast("Enter a whole-number quantity from 1 to 50.");
       qtyInput?.focus();
       return;
     }
@@ -321,21 +358,20 @@
     if(existing) existing.qty=Math.min(50,existing.qty+qty);
     else cart.push({id:p.id,name:p.name,price:p.price,image:p.image,desc:p.desc,qty});
     saveCart(cart);
-    if(check) check.checked=false;
     if(qtyInput) qtyInput.value="1";
-    showToast(p.name+" added to your order.");
+    showToast(p.name+" added to the current sale.");
   }
   function renderCart(){
     const el=document.getElementById("cart-view"); if(!el) return;
     const cart=ensureCartShape(); saveCart(cart);
     if(!cart.length){
-      el.innerHTML='<div class="cart-empty-premium"><div class="cart-empty-icon">+</div><p class="eyebrow">YOUR ORDER</p><h1>Your basket is empty.</h1><p>Take a look through the menu and choose something fresh. Your order will appear here.</p><a class="cart-premium-btn" href="menu.html">Explore the menu <span>&rarr;</span></a></div>';
+      el.innerHTML='<div class="cart-empty-premium"><div class="cart-empty-icon">+</div><p class="eyebrow">CURRENT SALE</p><h1>No items in this sale.</h1><p>Select products from the sales terminal to begin. Added items will appear here.</p><a class="cart-premium-btn" href="menu.html">Explore the menu <span>&rarr;</span></a></div>';
       return;
     }
     const subtotal=cart.reduce((s,x)=>s+x.price*x.qty,0);
     const promo=readPromo();
     const t=getFallbackTotals(cart.map(x=>({id:x.id,name:x.name,price:x.price,qty:x.qty})),promo);
-    el.innerHTML='<div class="cart-layout-premium"><section class="cart-items-panel"><div class="cart-section-head"><div><p class="eyebrow">YOUR SELECTION</p><h1>Your order.</h1><p class="cart-subtitle">A quick check before you head to checkout.</p></div><button class="clear-cart-btn" type="button" data-clear>X Clear order</button></div><div class="cart-items-list">'+cart.map((x,i)=>'<article class="cart-item-premium"><img src="'+esc(x.image)+'" alt="'+esc(x.name)+'"><div class="cart-item-premium-main"><div><h3>'+esc(x.name)+'</h3><p>'+esc(x.desc)+'</p><strong>'+money(x.price)+' each</strong></div><div class="cart-item-premium-actions"><div class="quantity-control"><button type="button" data-cart-minus="'+i+'" aria-label="Decrease quantity">-</button><input type="number" min="1" max="50" step="1" value="'+x.qty+'" data-cart-qty="'+i+'" aria-label="Quantity"><button type="button" data-cart-plus="'+i+'" aria-label="Increase quantity">+</button></div><button class="remove-premium" type="button" data-remove="'+i+'">Remove</button></div></div></article>').join("")+'</div><a class="back-menu-link" href="menu.html">&larr; Continue browsing</a></section><aside class="cart-summary-premium"><div class="summary-top"><p class="eyebrow">ORDER SUMMARY</p><h2>Almost there.</h2></div><div class="summary-row-premium"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="summary-row-premium"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="summary-row-premium"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="summary-total-premium"><span>Estimated total</span><strong data-total="total">'+money(t.total)+'</strong></div><div class="promo-field"><span>*</span><input id="cart-promo" placeholder="Promo code" value="'+esc(promo)+'" maxlength="20"><button type="button" data-apply-cart-promo>Apply</button></div><a class="cart-checkout-btn" href="checkout.html">Continue to checkout <span>&rarr;</span></a><div class="cart-assurances"><div><span>OK</span><strong>Freshly prepared</strong></div><div><span>&#9825;</span><strong>Easy ordering</strong></div><div><span>&bull;</span><strong>Clear pricing</strong></div></div></aside></div>';
+    el.innerHTML='<div class="cart-layout-premium"><section class="cart-items-panel"><div class="cart-section-head"><div><p class="eyebrow">SALE ITEMS</p><h1>Current sale.</h1><p class="cart-subtitle">Review the items before taking payment.</p></div><button class="clear-cart-btn" type="button" data-clear>× Clear sale</button></div><div class="cart-items-list">'+cart.map((x,i)=>'<article class="cart-item-premium"><img src="'+esc(x.image)+'" alt="'+esc(x.name)+'"><div class="cart-item-premium-main"><div><h3>'+esc(x.name)+'</h3><p>'+esc(x.desc)+'</p><strong>'+money(x.price)+' each</strong></div><div class="cart-item-premium-actions"><div class="quantity-control"><button type="button" data-cart-minus="'+i+'" aria-label="Decrease quantity">-</button><input type="number" min="1" max="50" step="1" value="'+x.qty+'" data-cart-qty="'+i+'" aria-label="Quantity"><button type="button" data-cart-plus="'+i+'" aria-label="Increase quantity">+</button></div><button class="remove-premium" type="button" data-remove="'+i+'">Remove</button></div></div></article>').join("")+'</div><a class="back-menu-link" href="menu.html">&larr; Return to sales terminal</a></section><aside class="cart-summary-premium"><div class="summary-top"><p class="eyebrow">SALE TOTALS</p><h2>Ready for payment.</h2></div><div class="summary-row-premium"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="summary-row-premium"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="summary-row-premium"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="summary-total-premium"><span>Sale total</span><strong data-total="total">'+money(t.total)+'</strong></div><div class="promo-field"><span>*</span><input id="cart-promo" placeholder="Promo code" value="'+esc(promo)+'" maxlength="20"><button type="button" data-apply-cart-promo>Apply</button></div><a class="cart-checkout-btn" href="checkout.html">Proceed to payment <span>&rarr;</span></a><div class="cart-assurances"><div><span>OK</span><strong>Freshly prepared</strong></div><div><span>&#9825;</span><strong>Easy ordering</strong></div><div><span>&bull;</span><strong>Clear pricing</strong></div></div></aside></div>';
     document.querySelectorAll("[data-cart-minus]").forEach(b=>b.addEventListener("click",()=>changeCartQty(Number(b.dataset.cartMinus),-1)));
     document.querySelectorAll("[data-cart-plus]").forEach(b=>b.addEventListener("click",()=>changeCartQty(Number(b.dataset.cartPlus),1)));
     document.querySelectorAll("[data-cart-qty]").forEach(i=>i.addEventListener("change",()=>setCartQty(Number(i.dataset.cartQty),i.value)));
@@ -348,7 +384,7 @@
   function setCartQty(i,value){const c=ensureCartShape();if(!c[i])return;const n=Number(value);if(!Number.isInteger(n)||n<1||n>50){showToast("Quantity must be a whole number between 1 and 50.");renderCart();return;}c[i].qty=n;saveCart(c);renderCart();}
   function readPromo(){return sessionStorage.getItem("smartpos_promo")||"";}
   function savePromo(code){if(code)sessionStorage.setItem("smartpos_promo",code);else sessionStorage.removeItem("smartpos_promo");}
-  function clearOrder(){sessionStorage.removeItem(CART_KEY);savePromo("");saveCart([]);postToHost({type:"reset"});renderCart();showToast("Order cleared. You can start again.");}
+  function clearOrder(){sessionStorage.removeItem(CART_KEY);savePromo("");saveCart([]);postToHost({type:"reset"});renderCart();showToast("Sale cleared. You can start again.");}
   function showToast(text){
     let el=document.getElementById("smartpos-toast");if(!el){el=document.createElement("div");el.id="smartpos-toast";el.className="smartpos-toast";document.body.appendChild(el);}
     el.textContent=text;el.classList.add("show");clearTimeout(el._timer);el._timer=setTimeout(()=>el.classList.remove("show"),2600);
@@ -362,10 +398,10 @@
   function renderCheckout(){
     const el=document.getElementById("checkout-view");if(!el)return;
     const cart=ensureCartShape();
-    if(!cart.length){el.innerHTML='<div class="checkout-empty"><h2>Your order is empty.</h2><p>Choose your meal from the menu to get started.</p><a class="btn" href="menu.html">Browse the menu</a></div>';return;}
+    if(!cart.length){el.innerHTML='<div class="checkout-empty"><h2>This sale has no items.</h2><p>Select products from the sales terminal to start a sale.</p><a class="btn" href="menu.html">Return to sales terminal</a></div>';return;}
     const promo=readPromo();
     const t=getFallbackTotals(cart,promo);
-    el.innerHTML='<div class="checkout-shell"><section class="checkout-hero"><div><p class="checkout-kicker">CHECKOUT</p><h1>Complete your order.</h1><p>Review your order, confirm your details and enter the cash received at the counter.</p></div><div class="checkout-trust-chip"><b>✓</b> Freshly prepared with care</div></section><div class="checkout-progress"><div class="checkout-progress-item active"><span>Your order</span></div><div class="checkout-progress-item active"><span>Your details</span></div><div class="checkout-progress-item active"><span>Payment</span></div></div><div class="checkout-columns"><div class="checkout-main"><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">YOUR DETAILS</p><h2>Who is placing the order?</h2><p>These details will appear on your receipt.</p></div></div><form id="checkout-form"><div class="checkout-fields"><div class="checkout-field"><label for="customer-name">Full name</label><input id="customer-name" required maxlength="60" autocomplete="name" placeholder="Customer name"></div><div class="checkout-field"><label for="customer-phone">Phone number</label><input id="customer-phone" required maxlength="15" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx"></div></div></section><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">PAYMENT</p><h2>Cash payment</h2><p>Enter the amount received and the system will calculate the change.</p></div></div><div class="checkout-payment-grid"><label class="checkout-payment"><input type="radio" name="payment" value="Cash" checked><span class="checkout-payment-card"><span class="checkout-payment-icon">KSh</span><span class="checkout-payment-copy"><strong>Cash at counter</strong><small>Please have the payment ready when collecting your order.</small></span><span class="checkout-payment-check">✓</span></span></label></div><div class="checkout-fields smartpos-cash-fields"><div class="checkout-field"><label for="cash-received">Cash received (KSh)</label><input id="cash-received" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="Enter amount received"></div><div class="checkout-field"><label>Amount due</label><div class="smartpos-amount-due" id="cash-due">'+money(t.total)+'</div></div></div><p class="checkout-field-help" style="margin-top:12px">Enter the amount received to calculate the customer’s change.</p><div class="checkout-legal"><label class="checkout-check"><input id="confirm-order" type="checkbox" required><span>I have checked the order and confirm that the details above are correct.</span></label></div><div class="checkout-actions"><button type="submit" class="checkout-primary" id="complete-sale-button">COMPLETE SALE & GENERATE RECEIPT</button></div><p id="checkout-error" class="checkout-error" aria-live="polite"></p></section></form></div><aside class="checkout-summary"><section class="checkout-card checkout-summary-card"><div class="checkout-summary-top"><p class="checkout-summary-label">YOUR ORDER</p><div class="checkout-summary-title"><h2>Order summary</h2><a href="menu.html">Edit</a></div></div><div class="checkout-items">'+cart.map(x=>'<article class="checkout-item"><div class="checkout-item-thumb"><img src="'+esc(x.image)+'" alt=""></div><div class="checkout-item-copy"><strong>'+esc(x.name)+'</strong><small>'+x.qty+' x '+money(x.price)+'</small></div><span class="checkout-item-price">'+money(x.price*x.qty)+'</span></article>').join("")+'</div><div class="checkout-totals"><div class="checkout-total-row"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="checkout-total-row"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="checkout-total-row"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="checkout-total-row final"><span>Total</span><strong data-total="total">'+money(t.total)+'</strong></div></div><div class="checkout-route">Collection at the Savanna Bites counter. Please keep your receipt when collecting your order.</div><div class="checkout-trust"><div><b>✓</b>Order reviewed</div><div><b>₭</b>Cash payment</div><div><b>★</b>Made fresh</div></div></section></aside></div><section id="receipt-panel" class="smartpos-receipt-panel" hidden></section></div>';
+    el.innerHTML='<div class="checkout-shell"><section class="checkout-hero"><div><p class="checkout-kicker">CHECKOUT</p><h1>Complete sale.</h1><p>Review the sale, enter customer details and record the cash received.</p></div><div class="checkout-trust-chip"><b>✓</b> Register ready</div></section><div class="checkout-progress"><div class="checkout-progress-item active"><span>Current sale</span></div><div class="checkout-progress-item active"><span>Your details</span></div><div class="checkout-progress-item active"><span>Payment</span></div></div><div class="checkout-columns"><div class="checkout-main"><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">CUSTOMER DETAILS</p><h2>Who is this sale for?</h2><p>These details will appear on your receipt.</p></div></div><form id="checkout-form"><div class="checkout-fields"><div class="checkout-field"><label for="customer-name">Full name</label><input id="customer-name" required maxlength="60" autocomplete="name" placeholder="Customer name"></div><div class="checkout-field"><label for="customer-phone">Phone number</label><input id="customer-phone" required maxlength="15" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx"></div></div></section><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">PAYMENT</p><h2>Cash payment</h2><p>Enter the amount received and the system will calculate the change.</p></div></div><div class="checkout-payment-grid"><label class="checkout-payment"><input type="radio" name="payment" value="Cash" checked><span class="checkout-payment-card"><span class="checkout-payment-icon">KSh</span><span class="checkout-payment-copy"><strong>Cash at counter</strong><small>Please have the payment ready when collecting your order.</small></span><span class="checkout-payment-check">✓</span></span></label></div><div class="checkout-fields smartpos-cash-fields"><div class="checkout-field"><label for="cash-received">Cash received (KSh)</label><input id="cash-received" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="Enter amount received"></div><div class="checkout-field"><label>Amount due</label><div class="smartpos-amount-due" id="cash-due">'+money(t.total)+'</div></div></div><p class="checkout-field-help" style="margin-top:12px">Enter the amount received to calculate the customer’s change.</p><div class="checkout-legal"><label class="checkout-check"><input id="confirm-order" type="checkbox" required><span>I have checked the order and confirm that the details above are correct.</span></label></div><div class="checkout-actions"><button type="submit" class="checkout-primary" id="complete-sale-button">COMPLETE SALE & GENERATE RECEIPT</button></div><p id="checkout-error" class="checkout-error" aria-live="polite"></p></section></form></div><aside class="checkout-summary"><section class="checkout-card checkout-summary-card"><div class="checkout-summary-top"><p class="checkout-summary-label">CURRENT SALE</p><div class="checkout-summary-title"><h2>Sale summary</h2><a href="menu.html">Edit</a></div></div><div class="checkout-items">'+cart.map(x=>'<article class="checkout-item"><div class="checkout-item-thumb"><img src="'+esc(x.image)+'" alt=""></div><div class="checkout-item-copy"><strong>'+esc(x.name)+'</strong><small>'+x.qty+' x '+money(x.price)+'</small></div><span class="checkout-item-price">'+money(x.price*x.qty)+'</span></article>').join("")+'</div><div class="checkout-totals"><div class="checkout-total-row"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="checkout-total-row"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="checkout-total-row"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="checkout-total-row final"><span>Total</span><strong data-total="total">'+money(t.total)+'</strong></div></div><div class="checkout-route">Counter sale recorded. Keep the generated receipt for the customer’s records.</div><div class="checkout-trust"><div><b>✓</b>Sale reviewed</div><div><b>₭</b>Cash payment</div><div><b>★</b>Register ready</div></div></section></aside></div><section id="receipt-panel" class="smartpos-receipt-panel" hidden></section></div>';
     const form=document.getElementById("checkout-form");
     const cash=document.getElementById("cash-received");
     const sendPreview=()=>requestTotals(cart,readPromo());
@@ -384,7 +420,17 @@
       submitButton.disabled=true;
       submitButton.textContent="GENERATING RECEIPT...";
       postToHost({type:"completeSale",customerName:name,phone:phone,cashReceived:tender,promoCode:readPromo(),items:cart.map(x=>({id:x.id,name:x.name,price:x.price,qty:x.qty}))});
-      if(!isDesktopHost){submitButton.disabled=false;submitButton.textContent="COMPLETE SALE & GENERATE RECEIPT";}
+      if(isDesktopHost){
+        if(saleResponseTimer) clearTimeout(saleResponseTimer);
+        saleResponseTimer=setTimeout(()=>{
+          const button=document.getElementById("complete-sale-button");
+          if(button){button.disabled=false;button.textContent="TRY SALE AGAIN";}
+          showCheckoutError("No receipt response was received from the register. Check the sale status before retrying to avoid recording it twice.");
+        },12000);
+      }else{
+        submitButton.disabled=false;
+        submitButton.textContent="COMPLETE SALE & GENERATE RECEIPT";
+      }
     });
   }
   function completeInBrowser(message){
@@ -396,22 +442,73 @@
     sessionSales.push(receipt);
     smartposReceive({type:"saleCompleted",receipt});
   }
-  function showReceipt(r){
-    if(!r)return;
+  function normalizeReceipt(raw){
+    const value=(...keys)=>{
+      for(const key of keys){if(raw?.[key]!==undefined&&raw[key]!==null)return raw[key];}
+      return "";
+    };
+    const rawItems=value("items","Items");
+    return {
+      orderId:String(value("orderId","OrderId")||"SMARTPOS-SALE"),
+      createdAt:String(value("createdAt","CreatedAt")||new Date().toLocaleString("en-KE")),
+      customerName:String(value("customerName","CustomerName")||"Walk-in customer"),
+      phone:String(value("phone","Phone")||"—"),
+      items:Array.isArray(rawItems)?rawItems.map(item=>({
+        id:item.id??item.Id??"",
+        name:item.name??item.Name??"Item",
+        qty:Number(item.qty??item.Qty??0),
+        price:Number(item.price??item.Price??0)
+      })) : [],
+      subtotal:Number(value("subtotal","Subtotal")||0),
+      discount:Number(value("discount","Discount")||0),
+      vat:Number(value("vat","Vat")||0),
+      total:Number(value("total","Total")||0),
+      cashReceived:Number(value("cashReceived","CashReceived")||0),
+      change:Number(value("change","Change")||0),
+      payment:String(value("payment","Payment")||"Cash")
+    };
+  }
+
+  function receiptDocument(r){
+    const rows=r.items.map(item=>'<tr><td>'+esc(item.qty)+' × '+esc(item.name)+'</td><td>'+money(item.price*item.qty)+'</td></tr>').join("");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMARTPOS Receipt '+esc(r.orderId)+'</title>'+
+      '<style>body{margin:0;padding:28px;background:#f2f4f0;color:#17251b;font:14px Arial,sans-serif}.receipt{max-width:560px;margin:auto;padding:30px;background:#fff;border:1px solid #dfe5dd;border-radius:12px}.head{text-align:center;padding-bottom:20px;border-bottom:1px dashed #cbd4ca}.mark{font:bold 25px Georgia;color:#237343}.head h1{margin:8px 0;font-size:21px}.muted{color:#758076;font-size:11px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px 0;border-bottom:1px dashed #cbd4ca}.meta span{display:block;margin-bottom:4px;color:#758076;font-size:10px}.meta strong{font-size:11px;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;padding:15px 0}td{padding:9px 0;border-bottom:1px solid #edf0eb;font-size:11px}td:last-child{text-align:right;font-weight:bold;white-space:nowrap}.totals{padding-top:12px}.line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:11px}.grand{margin-top:8px;padding-top:12px;border-top:1px solid #dfe5dd;font-size:15px;font-weight:bold}.grand strong{color:#237343}.thanks{text-align:center;margin:22px 0 0;color:#758076;font-size:11px}@media print{body{padding:0;background:#fff}.receipt{border:0;border-radius:0;box-shadow:none}}</style></head><body><main class="receipt"><header class="head"><div class="mark">S</div><p class="muted">SAVANNA BITES · SMARTPOS</p><h1>SALES RECEIPT</h1><p class="muted">Cash payment · '+esc(r.payment)+'</p></header>'+
+      '<section class="meta"><div><span>Receipt number</span><strong>'+esc(r.orderId)+'</strong></div><div><span>Date and time</span><strong>'+esc(r.createdAt)+'</strong></div><div><span>Customer</span><strong>'+esc(r.customerName)+'</strong></div><div><span>Phone</span><strong>'+esc(r.phone)+'</strong></div></section>'+
+      '<table><tbody>'+rows+'</tbody></table><section class="totals"><div class="line"><span>Subtotal</span><strong>'+money(r.subtotal)+'</strong></div><div class="line"><span>Discount</span><strong>− '+money(r.discount)+'</strong></div><div class="line"><span>VAT (16%)</span><strong>'+money(r.vat)+'</strong></div><div class="line grand"><span>Total</span><strong>'+money(r.total)+'</strong></div><div class="line"><span>Cash received</span><strong>'+money(r.cashReceived)+'</strong></div><div class="line grand"><span>Change</span><strong>'+money(r.change)+'</strong></div></section><p class="thanks">Thank you. Please retain this receipt for your records.</p></main></body></html>';
+  }
+
+  function downloadReceipt(r){
+    const blob=new Blob([receiptDocument(r)],{type:"text/html;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    const safeId=r.orderId.replace(/[^a-z0-9_-]/gi,"-");
+    link.href=url;link.download="SMARTPOS-Receipt-"+safeId+".html";
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+
+  function showReceipt(rawReceipt){
+    if(!rawReceipt){showCheckoutError("The sale was accepted, but no receipt details were returned.");return;}
+    const r=normalizeReceipt(rawReceipt);
     const panel=document.getElementById("receipt-panel");
-    if(!panel)return;
-    const rows=(r.items||[]).map(x=>'<div class="smartpos-receipt-row"><span>'+esc(x.qty)+' x '+esc(x.name)+'</span><strong>'+money(Number(x.price)*Number(x.qty))+'</strong></div>').join("");
+    if(!panel){showCheckoutError("The sale was completed, but the receipt panel is unavailable. Reopen the payment screen to view it.");return;}
+    const rows=r.items.map(item=>'<div class="smartpos-receipt-row"><span>'+esc(item.qty)+' × '+esc(item.name)+'</span><strong>'+money(item.price*item.qty)+'</strong></div>').join("");
     panel.hidden=false;
     const shell=panel.closest(".checkout-shell");
     shell?.classList.add("receipt-issued");
-    panel.innerHTML='<div class="smartpos-receipt"><div class="smartpos-receipt-head"><span class="smartpos-receipt-mark">S</span><p class="eyebrow">SAVANNA BITES</p><h2>Thank you for your order.</h2><p>Sales receipt &middot; Cash payment</p></div><div class="smartpos-receipt-meta"><div><span>Receipt number</span><strong>'+esc(r.orderId)+'</strong></div><div><span>Date and time</span><strong>'+esc(r.createdAt)+'</strong></div><div><span>Customer</span><strong>'+esc(r.customerName)+'</strong></div><div><span>Phone</span><strong>'+esc(r.phone)+'</strong></div></div><div class="smartpos-receipt-items">'+rows+'</div><div class="smartpos-receipt-totals"><div><span>Subtotal</span><strong>'+money(r.subtotal)+'</strong></div><div><span>Discount</span><strong>- '+money(r.discount)+'</strong></div><div><span>VAT (16%)</span><strong>'+money(r.vat)+'</strong></div><div class="grand"><span>Total paid</span><strong>'+money(r.total)+'</strong></div><div><span>Cash received</span><strong>'+money(r.cashReceived)+'</strong></div><div class="grand"><span>Change</span><strong>'+money(r.change)+'</strong></div></div><p class="smartpos-receipt-thanks">We appreciate your visit. Fresh food, great moments.</p><div class="smartpos-receipt-actions"><button type="button" class="checkout-primary" data-print>PRINT RECEIPT</button><button type="button" class="smartpos-reset-btn" data-new-order>START A NEW ORDER</button></div></div>';
+    panel.innerHTML='<div class="smartpos-receipt"><div class="smartpos-receipt-head"><span class="smartpos-receipt-mark">S</span><p class="eyebrow">SAVANNA BITES · SMARTPOS</p><h2>Sale completed.</h2><p>Sales receipt · Cash payment</p></div>'+
+      '<div class="smartpos-receipt-meta"><div><span>Receipt number</span><strong>'+esc(r.orderId)+'</strong></div><div><span>Date and time</span><strong>'+esc(r.createdAt)+'</strong></div><div><span>Customer</span><strong>'+esc(r.customerName)+'</strong></div><div><span>Phone</span><strong>'+esc(r.phone)+'</strong></div></div>'+
+      '<div class="smartpos-receipt-items">'+rows+'</div><div class="smartpos-receipt-totals"><div><span>Subtotal</span><strong>'+money(r.subtotal)+'</strong></div><div><span>Discount</span><strong>− '+money(r.discount)+'</strong></div><div><span>VAT (16%)</span><strong>'+money(r.vat)+'</strong></div><div class="grand"><span>Total</span><strong>'+money(r.total)+'</strong></div><div><span>Cash received</span><strong>'+money(r.cashReceived)+'</strong></div><div class="grand"><span>Change</span><strong>'+money(r.change)+'</strong></div></div>'+
+      '<p class="smartpos-receipt-thanks">Thank you. Please retain this receipt for your records.</p><div class="smartpos-receipt-actions"><button type="button" class="checkout-primary" data-print>PRINT / SAVE AS PDF</button><button type="button" class="smartpos-download-btn" data-download>DOWNLOAD RECEIPT</button><button type="button" class="smartpos-reset-btn" data-new-sale>START A NEW SALE</button></div></div>';
     sessionStorage.removeItem(CART_KEY);
     savePromo("");
     updateCount();
     panel.scrollIntoView({behavior:"smooth",block:"start"});
     panel.querySelector("[data-print]")?.addEventListener("click",()=>window.print());
-    panel.querySelector("[data-new-order]")?.addEventListener("click",()=>{clearOrder();location.href="menu.html";});
+    panel.querySelector("[data-download]")?.addEventListener("click",()=>downloadReceipt(r));
+    panel.querySelector("[data-new-sale]")?.addEventListener("click",()=>{clearOrder();location.href="menu.html";});
   }
+
   function initClock(){const update=()=>{const s=new Date().toLocaleTimeString("en-KE",{hour:"2-digit",minute:"2-digit"});document.querySelectorAll("[data-smartpos-clock]").forEach(x=>x.textContent=s);};update();setInterval(update,1000);}
   if(document.body.dataset.page==="menu"){renderMenu();renderMenuHero();}
   if(document.body.dataset.page==="cart"){renderCart();renderCartHero();}
