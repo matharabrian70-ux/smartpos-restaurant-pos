@@ -90,7 +90,7 @@ Public Class Form1
         TopBar.Padding = New Padding(18, 0, 18, 0)
 
         BrandLabel.AutoSize = True
-        BrandLabel.Text = "◢  SAVANNA BITES   |   SMARTPOS"
+        BrandLabel.Text = "Savanna Bites"
         BrandLabel.ForeColor = Color.White
         BrandLabel.Font = New Font("Segoe UI Semibold", 10.5F, FontStyle.Bold)
         BrandLabel.Location = New Point(18, 14)
