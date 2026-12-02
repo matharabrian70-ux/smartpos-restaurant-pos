@@ -41,3 +41,10 @@ Two Smoky Savanna Burgers at KSh 850 each and one Fresh Passion Juice at KSh 280
 This coursework version uses sample data and in-memory sales for the current desktop session. It does not connect to Render, Paystack, the production restaurant database, delivery services, rider or manager dashboards, or real M-Pesa/card payment processing. The VAT rate is a coursework calculation example, not statutory e-invoicing compliance.
 
 GitHub Pages must be configured to use GitHub Actions. Once enabled, pushes to `main` automatically deploy the website.
+
+## Coursework report downloads
+
+- [Editable Word report](docs/SMARTPOS_CAT1_CAT2_Report_EDITABLE.docx)
+- [PDF report](docs/SMARTPOS_CAT1_CAT2_Report_EDITABLE.pdf)
+
+Complete the programme code, group number, full names and registration numbers on the title page before submission.
