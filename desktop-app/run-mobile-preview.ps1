@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\website"))
+$root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\docs"))
 $port = 8020
 
 if (-not (Test-Path (Join-Path $root "menu.html"))) {

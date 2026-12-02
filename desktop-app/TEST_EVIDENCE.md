@@ -5,7 +5,7 @@ Environment: Windows 10, .NET SDK 10.0.403, VB.NET Windows Forms, Microsoft Edge
 
 ## Build checks
 
-- `node --check ui/smartpos.js`: passed.
+- `node --check docs/smartpos.js`: passed.
 - `dotnet build SMARTPOS.sln -c Release`: succeeded with 0 errors.
 - `dotnet publish desktop/desktop.vbproj -c Release -r win-x64 --self-contained false`: succeeded.
 - One MSB3277 WindowsBase reference-version warning is emitted by the WebView2 package. It does not prevent the Release build or publication.

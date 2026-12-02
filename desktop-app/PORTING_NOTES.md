@@ -1,26 +1,27 @@
-# SMARTPOS source porting and backend boundary
+# SMARTPOS source reuse and backend boundary
 
-The standalone customer interface is derived from the restaurant ordering platform's menu, basket and checkout experience. It is stored separately on `coursework/smartpos-standalone-dec-2026`. The production `main` branch is not the coursework deployment target.
+This coursework copy was transferred into the dedicated public repository `matharabrian70-ux/smartpos-restaurant-pos`.
 
 ## Retained
-- Savanna Bites menu, photography, category navigation and search.
-- Featured-menu and basket-special sliders.
+- Savanna Bites menu, photographs, category navigation and search.
+- Featured menu and basket-special carousels.
 - Basket quantity editing, item removal and promotion codes.
-- Checkout form, cash tender, calculated change and itemised printable receipt.
-- Responsive presentation for desktop, tablet and mobile.
+- Checkout, cash tender, calculated change and printable receipt.
+- Responsive layouts for phones, tablets and desktops.
 
-## Excluded from the coursework copy
-- Render API calls, live order creation and remote business settings.
-- Paystack or any real card/mobile-money integration.
+## Excluded
+- Render API calls, production order creation and remote business settings.
+- Paystack or other real payment processing.
 - Delivery quotes, location services, rider assignment and order tracking.
 - Manager Dashboard, Rider Dashboard and Platform Control Centre dependencies.
 
 ## VB.NET transaction authority
-The Windows Forms host contains the trusted product IDs, names and prices. WebView2 sends structured messages to VB.NET; the host validates product IDs, quantities, customer information and cash received. It recomputes all totals using the approved product catalogue. A successful sale is recorded only in the current in-memory session.
+The Windows Forms host in `desktop-app/` stores the trusted in-memory product catalogue and prices. WebView2 sends structured messages; VB.NET validates product IDs, approved prices, quantities, customer information and cash received. It recomputes all totals. A successful sale is kept only in the current in-memory session.
 
-The browser-only static preview includes a JavaScript fallback so the interface can be demonstrated without the desktop application. Do not describe those browser calculations as server-side validation.
+The browser preview has a JavaScript fallback so it can be explored without the Windows desktop host. Do not describe browser fallback calculations as server-side validation.
+
+## Static hosting
+GitHub Pages serves the static website directly from `main /docs`. The desktop project file copies the same `docs/` content into the Windows app's output under `ui/`. No external CDN or deployment service is needed to host the public website.
 
 ## State and restoration
-No database is used. The product catalogue and current-session completed sales are held in memory. Closing the Windows application clears its session sales.
-
-When the academic project is finished, port only the approved interface improvements into the production branch. Reintroduce the validated API, payment and delivery integration separately and test it against production security controls. Do not merge the coursework branch wholesale into `main`.
+No database is used. Closing the Windows application clears the session's sales. When the coursework is finished, port approved improvements to the production platform separately; do not merge the coursework repository or its code indiscriminately into the live ordering platform.
