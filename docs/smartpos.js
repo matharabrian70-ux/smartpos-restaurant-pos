@@ -396,36 +396,96 @@
   }
   function showCheckoutError(text){const el=document.getElementById("checkout-error");if(el)el.textContent=text;else showToast(text);}
   function renderCheckout(){
-    const el=document.getElementById("checkout-view");if(!el)return;
+    const el=document.getElementById("checkout-view"); if(!el) return;
     const cart=ensureCartShape();
-    if(!cart.length){el.innerHTML='<div class="checkout-empty"><h2>This sale has no items.</h2><p>Select products from the sales terminal to start a sale.</p><a class="btn" href="menu.html">Return to sales terminal</a></div>';return;}
+    if(!cart.length){
+      el.innerHTML='<div class="checkout-empty"><h2>This sale has no items.</h2><p>Select products from the sales terminal to start a sale.</p><a class="btn" href="menu.html">Return to sales terminal</a></div>';
+      return;
+    }
+
     const promo=readPromo();
     const t=getFallbackTotals(cart,promo);
-    el.innerHTML='<div class="checkout-shell"><section class="checkout-hero"><div><p class="checkout-kicker">CHECKOUT</p><h1>Complete sale.</h1><p>Review the sale, enter customer details and record the cash received.</p></div><div class="checkout-trust-chip"><b>✓</b> Register ready</div></section><div class="checkout-progress"><div class="checkout-progress-item active"><span>Current sale</span></div><div class="checkout-progress-item active"><span>Customer details</span></div><div class="checkout-progress-item active"><span>Payment</span></div></div><div class="checkout-columns"><div class="checkout-main"><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">CUSTOMER DETAILS</p><h2>Who is this sale for?</h2><p>These details will appear on your receipt.</p></div></div><form id="checkout-form"><div class="checkout-fields"><div class="checkout-field"><label for="customer-name">Full name</label><input id="customer-name" required maxlength="60" autocomplete="name" placeholder="Customer name"></div><div class="checkout-field"><label for="customer-phone">Phone number</label><input id="customer-phone" required maxlength="15" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx"></div></div></section><section class="checkout-card"><div class="checkout-card-head"><div><p class="checkout-kicker">PAYMENT</p><h2>Cash payment</h2><p>Enter the amount received and the system will calculate the change.</p></div></div><div class="checkout-payment-grid"><label class="checkout-payment"><input type="radio" name="payment" value="Cash" checked><span class="checkout-payment-card"><span class="checkout-payment-icon">KSh</span><span class="checkout-payment-copy"><strong>Cash at counter</strong><small>Enter the cash received from the customer at this counter.</small></span><span class="checkout-payment-check">✓</span></span></label></div><div class="checkout-fields smartpos-cash-fields"><div class="checkout-field"><label for="cash-received">Cash received (KSh)</label><input id="cash-received" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="Enter amount received"></div><div class="checkout-field"><label>Amount due</label><div class="smartpos-amount-due" id="cash-due">'+money(t.total)+'</div></div></div><p class="checkout-field-help" style="margin-top:12px">Enter the amount received to calculate the customer’s change.</p><div class="checkout-legal"><label class="checkout-check"><input id="confirm-order" type="checkbox" required><span>I have checked the sale items and confirm that the details above are correct.</span></label></div><div class="checkout-actions"><button type="submit" class="checkout-primary" id="complete-sale-button">COMPLETE SALE & GENERATE RECEIPT</button></div><p id="checkout-error" class="checkout-error" aria-live="polite"></p></section></form></div><aside class="checkout-summary"><section class="checkout-card checkout-summary-card"><div class="checkout-summary-top"><p class="checkout-summary-label">CURRENT SALE</p><div class="checkout-summary-title"><h2>Sale summary</h2><a href="menu.html">Edit</a></div></div><div class="checkout-items">'+cart.map(x=>'<article class="checkout-item"><div class="checkout-item-thumb"><img src="'+esc(x.image)+'" alt=""></div><div class="checkout-item-copy"><strong>'+esc(x.name)+'</strong><small>'+x.qty+' x '+money(x.price)+'</small></div><span class="checkout-item-price">'+money(x.price*x.qty)+'</span></article>').join("")+'</div><div class="checkout-totals"><div class="checkout-total-row"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="checkout-total-row"><span>Discount</span><strong data-total="discount">- '+money(t.discount)+'</strong></div><div class="checkout-total-row"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="checkout-total-row final"><span>Total</span><strong data-total="total">'+money(t.total)+'</strong></div></div><div class="checkout-route">Counter sale recorded. Keep the generated receipt for the customer’s records.</div><div class="checkout-trust"><div><b>✓</b>Sale reviewed</div><div><b>₭</b>Cash payment</div><div><b>★</b>Register ready</div></div></section></aside></div><section id="receipt-panel" class="smartpos-receipt-panel" hidden></section></div>';
+    el.innerHTML=
+      '<div class="checkout-shell">'+
+        '<section class="checkout-hero"><div><p class="checkout-kicker">REGISTER 01 · PAYMENT</p><h1>Complete sale.</h1><p>Confirm the customer details, record the cash received and issue the sales receipt.</p></div><div class="checkout-trust-chip"><b>✓</b> Register ready</div></section>'+
+        '<div class="checkout-columns">'+
+          '<div class="checkout-main">'+
+            '<form id="checkout-form" novalidate>'+
+              '<section class="checkout-card">'+
+                '<div class="checkout-card-head"><div><p class="checkout-kicker">CUSTOMER DETAILS</p><h2>Customer information</h2><p>These details will be included on the sales receipt.</p></div></div>'+
+                '<div class="checkout-fields">'+
+                  '<div class="checkout-field"><label for="customer-name">Customer name</label><input id="customer-name" required maxlength="60" autocomplete="name" placeholder="Enter customer name"></div>'+
+                  '<div class="checkout-field"><label for="customer-phone">Phone number</label><input id="customer-phone" required maxlength="15" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxx"></div>'+
+                '</div>'+
+              '</section>'+
+              '<section class="checkout-card">'+
+                '<div class="checkout-card-head"><div><p class="checkout-kicker">PAYMENT</p><h2>Cash received</h2><p>Enter the amount handed to the cashier. Change is calculated automatically.</p></div></div>'+
+                '<div class="checkout-payment-grid"><label class="checkout-payment"><input type="radio" name="payment" value="Cash" checked><span class="checkout-payment-card"><span class="checkout-payment-icon">KSh</span><span class="checkout-payment-copy"><strong>Cash payment</strong><small>In-store counter transaction</small></span><span class="checkout-payment-check">✓</span></span></label></div>'+
+                '<div class="checkout-fields smartpos-cash-fields">'+
+                  '<div class="checkout-field"><label for="cash-received">Cash received (KSh)</label><input id="cash-received" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="Enter cash amount"></div>'+
+                  '<div class="checkout-field"><label>Sale total</label><div class="smartpos-amount-due" id="cash-due">'+money(t.total)+'</div></div>'+
+                '</div>'+
+                '<div class="pos-change-preview" aria-live="polite"><span>Customer change</span><strong id="change-preview">Enter cash received</strong></div>'+
+                '<div class="checkout-legal"><label class="checkout-check"><input id="confirm-order" type="checkbox" required><span>I have checked the items and payment amount and confirm this sale is correct.</span></label></div>'+
+                '<div class="checkout-actions"><button type="submit" class="checkout-primary" id="complete-sale-button">COMPLETE SALE &amp; GENERATE RECEIPT</button></div>'+
+                '<p id="checkout-error" class="checkout-error" aria-live="polite"></p>'+
+              '</section>'+
+            '</form>'+
+          '</div>'+
+          '<aside class="checkout-summary"><section class="checkout-card checkout-summary-card">'+
+            '<div class="checkout-summary-top"><p class="checkout-summary-label">CURRENT SALE</p><div class="checkout-summary-title"><h2>Sale summary</h2><a href="cart.html">Edit</a></div></div>'+
+            '<div class="checkout-items">'+cart.map(x=>'<article class="checkout-item"><div class="checkout-item-thumb"><img src="'+esc(x.image)+'" alt=""></div><div class="checkout-item-copy"><strong>'+esc(x.name)+'</strong><small>'+x.qty+' × '+money(x.price)+'</small></div><span class="checkout-item-price">'+money(x.price*x.qty)+'</span></article>').join("")+'</div>'+
+            '<div class="checkout-totals"><div class="checkout-total-row"><span>Subtotal</span><strong data-total="subtotal">'+money(t.subtotal)+'</strong></div><div class="checkout-total-row"><span>Discount</span><strong data-total="discount">− '+money(t.discount)+'</strong></div><div class="checkout-total-row"><span>VAT (16%)</span><strong data-total="vat">'+money(t.vat)+'</strong></div><div class="checkout-total-row final"><span>Total due</span><strong data-total="total">'+money(t.total)+'</strong></div></div>'+
+            '<div class="checkout-route">Counter sale · Cash payment · Receipt issued after successful validation.</div>'+
+          '</section></aside>'+
+        '</div>'+
+        '<section id="receipt-panel" class="smartpos-receipt-panel" hidden></section>'+
+      '</div>';
+
     const form=document.getElementById("checkout-form");
     const cash=document.getElementById("cash-received");
-    const sendPreview=()=>requestTotals(cart,readPromo());
-    sendPreview();
-    cash?.addEventListener("input",()=>{if(cash.value!==""&&Number(cash.value)<0)cash.value="";});
+    const changePreview=document.getElementById("change-preview");
+    const updateChangePreview=()=>{
+      if(!cash||!changePreview) return;
+      const amount=Number(cash.value);
+      if(cash.value.trim()===""||!Number.isFinite(amount)){changePreview.textContent="Enter cash received";return;}
+      const change=amount-t.total;
+      changePreview.textContent=change>=0?money(change):"Short by "+money(Math.abs(change));
+      changePreview.classList.toggle("is-short",change<0);
+    };
+    requestTotals(cart,promo);
+    cash?.addEventListener("input",updateChangePreview);
+
     form?.addEventListener("submit",e=>{
       e.preventDefault();
       const name=document.getElementById("customer-name").value.trim();
       const phone=document.getElementById("customer-phone").value.trim();
-      const tender=Number(cash.value);
-      if(name.length<2){showCheckoutError("Please enter the customer's full name.");document.getElementById("customer-name").focus();return;}
-      if(!/^[0-9+()\s-]{9,15}$/.test(phone)){showCheckoutError("Enter a valid phone number (9 to 15 characters).");document.getElementById("customer-phone").focus();return;}
-      if(!Number.isFinite(tender)||tender<=0){showCheckoutError("Enter a valid cash amount greater than zero.");cash.focus();return;}
-      if(!document.getElementById("confirm-order").checked){showCheckoutError("Please confirm that you have checked the order.");return;}
+      const tender=Number(cash?.value);
+      if(name.length<2){showCheckoutError("Enter the customer’s name (at least 2 characters).");document.getElementById("customer-name").focus();return;}
+      if(!/^[0-9+()\\s-]{9,15}$/.test(phone)){showCheckoutError("Enter a valid phone number (9 to 15 characters).");document.getElementById("customer-phone").focus();return;}
+      if(!cash||cash.value.trim()===""||!Number.isFinite(tender)||tender<=0){showCheckoutError("Enter a valid cash amount greater than zero.");cash?.focus();return;}
+      if(!document.getElementById("confirm-order").checked){showCheckoutError("Confirm that you have checked the sale before completing it.");return;}
+      if(tender<t.total){showCheckoutError("The cash received is not enough. The customer is short by "+money(t.total-tender)+".");cash.focus();return;}
+
       const submitButton=document.getElementById("complete-sale-button");
       submitButton.disabled=true;
-      submitButton.textContent="GENERATING RECEIPT...";
-      postToHost({type:"completeSale",customerName:name,phone:phone,cashReceived:tender,promoCode:readPromo(),items:cart.map(x=>({id:x.id,name:x.name,price:x.price,qty:x.qty}))});
+      submitButton.textContent="GENERATING RECEIPT…";
+      showCheckoutError("");
+      postToHost({
+        type:"completeSale",
+        customerName:name,
+        phone:phone,
+        cashReceived:tender,
+        promoCode:readPromo(),
+        items:cart.map(x=>({id:x.id,name:x.name,price:Number(x.price),qty:Number(x.qty)}))
+      });
       if(isDesktopHost){
         if(saleResponseTimer) clearTimeout(saleResponseTimer);
         saleResponseTimer=setTimeout(()=>{
           const button=document.getElementById("complete-sale-button");
-          if(button){button.disabled=false;button.textContent="TRY SALE AGAIN";}
-          showCheckoutError("No receipt response was received from the register. Check the sale status before retrying to avoid recording it twice.");
+          if(button){button.disabled=false;button.textContent="CHECK REGISTER STATUS";
+          }
+          showCheckoutError("The register has not returned a receipt yet. Check the transaction status before retrying so the sale is not recorded twice.");
         },12000);
       }else{
         submitButton.disabled=false;
